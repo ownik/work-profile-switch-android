@@ -43,10 +43,11 @@ class ToggleActivity : Activity() {
     private fun setQuietMode(quietModeEnabled: Boolean) {
         val workProfileHandle = WorkProfileHelper.findWorkProfileHandle(this)
         if (workProfileHandle == null) {
-            Toast.makeText(applicationContext, "No work profile found", Toast.LENGTH_LONG).show()
+            Toast.makeText(applicationContext, R.string.work_profile_not_found, Toast.LENGTH_LONG).show()
             return
         }
-        WorkProfileHelper.setQuietMode(applicationContext, workProfileHandle, quietModeEnabled)
+        val message = WorkProfileHelper.setQuietMode(applicationContext, workProfileHandle, quietModeEnabled)
+        message?.let { Toast.makeText(applicationContext, it, Toast.LENGTH_LONG).show() }
     }
 
     override fun onDestroy() {

@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.UserHandle
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,10 +23,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.ownik.workprofileswitch.ui.theme.WorkProfileSwitchTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
 import kotlin.time.Duration.Companion.seconds
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +37,8 @@ class MainActivity : ComponentActivity() {
     private var workProfileEnabled by mutableStateOf(false)
     private var showPermissionDialog by mutableStateOf(false)
     private var foreground by mutableStateOf(false)
+    private var shizukuPermissionRequested by mutableStateOf(false)
+    private var shizukuSetupInProgress by mutableStateOf(false)
     private val supportViewModel by lazy {
         ViewModelProvider(this)[SupportViewModel::class.java]
     }
@@ -49,9 +54,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, result ->
+        if (requestCode == SHIZUKU_REQUEST_CODE) {
+            shizukuPermissionRequested = false
+            if (result == PackageManager.PERMISSION_GRANTED) {
+                grantQuietModeWithShizuku()
+            } else {
+                showMessage(R.string.shizuku_permission_denied)
+            }
+        }
+    }
+
+    private val shizukuBinderDeadListener = Shizuku.OnBinderDeadListener {
+        if (shizukuPermissionRequested) {
+            shizukuPermissionRequested = false
+            showMessage(R.string.shizuku_not_running)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
 
         updateState()
 
@@ -96,7 +121,9 @@ class MainActivity : ComponentActivity() {
                         PermissionGuideDialog(
                             onDismiss = {
                                 showPermissionDialog = false
-                            }
+                            },
+                            onShizukuSetup = ::setUpWithShizuku,
+                            shizukuSetupInProgress = shizukuPermissionRequested || shizukuSetupInProgress,
                         )
                     }
                 }
@@ -108,25 +135,13 @@ class MainActivity : ComponentActivity() {
         // outside the app (adb, system Settings) while MainActivity stays open.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                var lastKnownPermission = hasPermission
                 while (true) {
-                    val current = checkQuietModePermission()
-                    if (current != lastKnownPermission) {
-                        lastKnownPermission = current
-                        hasPermission = current
-                        workProfileHandle = WorkProfileHelper.findWorkProfileHandle(this@MainActivity)
-                        workProfileEnabled = workProfileHandle?.let {
-                            !WorkProfileHelper.getQuietMode(this@MainActivity, it)
-                        } ?: false
-                        Toast.makeText(
-                            this@MainActivity,
-                            if (current) {
-                                getString(R.string.permission_granted)
-                            } else {
-                                getString(R.string.permission_revoked)
-                            },
-                            Toast.LENGTH_SHORT
-                        ).show()
+                    val current = WorkProfileHelper.hasQuietModePermission(this@MainActivity)
+                    if (!shizukuSetupInProgress && current != hasPermission) {
+                        updateState()
+                        showMessage(
+                            if (current) R.string.permission_granted else R.string.permission_revoked
+                        )
                     }
                     delay(PERMISSION_POLL_INTERVAL)
                 }
@@ -165,35 +180,84 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateState() {
-        hasPermission = checkQuietModePermission()
+        hasPermission = WorkProfileHelper.hasQuietModePermission(this)
         workProfileHandle = WorkProfileHelper.findWorkProfileHandle(this)
         workProfileEnabled = workProfileHandle?.let {
             !WorkProfileHelper.getQuietMode(this, it)
         } ?: false
     }
 
-    private fun checkQuietModePermission(): Boolean {
-        return ContextCompat.checkSelfPermission(
-            this,
-            "android.permission.MODIFY_QUIET_MODE"
-        ) == PackageManager.PERMISSION_GRANTED
+    override fun onDestroy() {
+        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
+        super.onDestroy()
     }
 
-    private suspend fun toggleWorkProfile() {
-        workProfileHandle?.let {
-            val newState = !workProfileEnabled
-            withContext(Dispatchers.IO) {
-                WorkProfileHelper.setQuietMode(
-                    this@MainActivity,
-                    workProfileHandle = it,
-                    quietModeEnabled = !newState
-                )
+    private fun setUpWithShizuku() {
+        if (shizukuPermissionRequested || shizukuSetupInProgress) return
+        try {
+            when {
+                !Shizuku.pingBinder() -> showMessage(R.string.shizuku_not_running)
+                Shizuku.getVersion() < 13 -> showMessage(R.string.shizuku_update_needed)
+                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> {
+                    grantQuietModeWithShizuku()
+                }
+                Shizuku.shouldShowRequestPermissionRationale() -> {
+                    showMessage(R.string.shizuku_permission_denied)
+                }
+                else -> {
+                    shizukuPermissionRequested = true
+                    Shizuku.requestPermission(SHIZUKU_REQUEST_CODE)
+                }
             }
-            workProfileEnabled = newState
+        } catch (e: RuntimeException) {
+            shizukuPermissionRequested = false
+            Log.w(TAG, "Shizuku authorization failed", e)
+            showMessage(R.string.shizuku_setup_failed)
         }
     }
 
+    private fun grantQuietModeWithShizuku() {
+        if (shizukuSetupInProgress) return
+        shizukuSetupInProgress = true
+        lifecycleScope.launch {
+            try {
+                ShizukuSetup.grantQuietModePermission(applicationContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Shizuku permission grant failed", e)
+            } finally {
+                shizukuSetupInProgress = false
+            }
+
+            updateState()
+            if (hasPermission) {
+                showPermissionDialog = false
+                showMessage(R.string.permission_granted)
+            } else {
+                showMessage(R.string.shizuku_setup_failed)
+            }
+        }
+    }
+
+    private fun showMessage(message: Int) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private suspend fun toggleWorkProfile() {
+        val profile = workProfileHandle ?: return
+        val quietModeEnabled = workProfileEnabled
+        val message = withContext(Dispatchers.IO) {
+            WorkProfileHelper.setQuietMode(this@MainActivity, profile, quietModeEnabled)
+        }
+        updateState()
+        message?.let(::showMessage)
+    }
+
     private companion object {
+        const val TAG = "MainActivity"
+        const val SHIZUKU_REQUEST_CODE = 1
         val PERMISSION_POLL_INTERVAL = 1.seconds
     }
 }

@@ -27,11 +27,15 @@ The toggle uses a system permission that needs a one-time manual grant:
 adb shell pm grant com.ownik.workprofileswitch android.permission.MODIFY_QUIET_MODE
 ```
 
-No computer? Use [Shizuku](https://shizuku.rikka.app/) instead and grant the
-permission through it.
+To set up without a computer on Android 11 or later:
 
-> Reinstalling the app resets the grant — repeat the command above after a
-> reinstall (a normal update doesn't reset it).
+1. [Install Shizuku](https://shizuku.rikka.app/download/).
+2. [Start Shizuku via wireless debugging](https://shizuku.rikka.app/guide/setup/#start-via-wireless-debugging).
+3. Open Work Profile Switch in the personal profile and select **How to grant permission**.
+4. Tap **Set up with Shizuku** and allow access in the Shizuku prompt.
+
+After setup, the main switch and shortcuts work even if Shizuku stops.
+Reinstalling Work Profile Switch resets the permission, so repeat setup after reinstalling.
 
 ## Using it with Routines
 

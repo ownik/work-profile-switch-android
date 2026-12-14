@@ -44,6 +44,7 @@ android {
 
     buildFeatures {
         buildConfig = true
+        aidl = true
     }
 
     buildTypes {
@@ -64,6 +65,8 @@ android {
 
 dependencies {
     implementation(libs.play.billing)
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

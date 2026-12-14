@@ -16,6 +16,14 @@
     <string name="tap_to_enable">Tap to enable</string>
     <string name="permission_granted">Permission granted</string>
     <string name="permission_revoked">Permission revoked</string>
+    <string name="set_up_with_shizuku">Set up with Shizuku</string>
+    <string name="shizuku_not_running">Install and start Shizuku, then try again.</string>
+    <string name="shizuku_update_needed">Update Shizuku to version 13 or later and start it again.</string>
+    <string name="shizuku_permission_denied">Allow Work Profile Switch in Shizuku’s authorized apps, then try again.</string>
+    <string name="shizuku_setup_failed">Shizuku could not grant the work profile permission. Check that Shizuku is running and try again.</string>
+    <string name="work_profile_permission_required">Grant permission in Work Profile Switch first.</string>
+    <string name="work_profile_toggle_failed">Android couldn’t switch the work profile.</string>
+    <string name="work_profile_unlock_required">Unlock your work profile to turn it on.</string>
     <string name="view_source_on_github">View source on Github</string>
     <string name="close">Close</string>
     <string name="buy_developer_coffee">Buy the developer a coffee ☕</string>
@@ -42,13 +50,11 @@
 <p><i>   adb shell pm grant {appId} android.permission.MODIFY_QUIET_MODE</i></p>
 4. Reopen this app - the status below should switch to "granted".
 <br><br>
-<p><b>Option B - Shizuku (no computer needed after first setup):</b></p>
-1. Install Shizuku from the Play Store.<br>
-2. Start it via "Wireless debugging" (Android 11+, Developer options),
-   no computer required.<br>
-3. Install a Shizuku permission helper, or use the Shizuku app itself to
-   grant the requested permission to this app when prompted.<br>
-4. Reopen this app to confirm the status below updates to "granted"."]]>
+<p><b>Option B - Shizuku:</b></p>
+1. <a href="https://shizuku.rikka.app/download/">Install Shizuku</a>.<br>
+2. <a href="https://shizuku.rikka.app/guide/setup/#start-via-wireless-debugging">Start Shizuku via wireless debugging</a> (Android 11+).<br>
+3. Tap Set up with Shizuku below and allow access when prompted.<br>
+4. Once permission is granted, you can stop Shizuku.]]>
     </string>
 
     <string name="github_url">https://github.com/ownik/WorkProfileSwitch</string>

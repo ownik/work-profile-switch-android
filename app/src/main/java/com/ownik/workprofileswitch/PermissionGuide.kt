@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,14 +14,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import com.ownik.workprofileswitch.ui.theme.WorkProfileSwitchTheme
 
 
 @Composable
 fun PermissionGuideDialog(
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onShizukuSetup: () -> Unit,
+    shizukuSetupInProgress: Boolean,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -35,11 +41,17 @@ fun PermissionGuideDialog(
 
         confirmButton = {
             TextButton(
-                onClick = onDismiss
+                onClick = onShizukuSetup,
+                enabled = !shizukuSetupInProgress,
             ) {
+                Text(stringResource(R.string.set_up_with_shizuku))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.close))
             }
-        }
+        },
     )
 }
 
@@ -56,9 +68,14 @@ fun PermissionGuideDialogContent() {
             text = AnnotatedString
                 .fromHtml(
                     stringResource(R.string.grant_permission_guide)
-                        .replace("{appId}", context.packageName)
-                )
-
+                        .replace("{appId}", context.packageName),
+                    linkStyles = TextLinkStyles(
+                        style = SpanStyle(
+                            color = MaterialTheme.colorScheme.primary,
+                            textDecoration = TextDecoration.Underline,
+                        ),
+                    ),
+                ),
         )
     }
 }

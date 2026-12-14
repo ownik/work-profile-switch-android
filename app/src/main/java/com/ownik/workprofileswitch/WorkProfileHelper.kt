@@ -5,50 +5,43 @@ import android.content.pm.PackageManager
 import android.os.UserHandle
 import android.os.UserManager
 import android.util.Log
-import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 
 object WorkProfileHelper {
 
     private const val TAG = "WorkProfileHelper"
+    internal const val MODIFY_QUIET_MODE = "android.permission.MODIFY_QUIET_MODE"
+
+    fun hasQuietModePermission(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, MODIFY_QUIET_MODE) == PackageManager.PERMISSION_GRANTED
 
     /**
      * Toggles the work profile's quiet mode.
      * quietModeEnabled = true  -> work profile apps are PAUSED (profile off)
      * quietModeEnabled = false -> work profile apps are ACTIVE (profile on)
      *
-     * Requires android.permission.MODIFY_QUIET_MODE to already be granted
-     * (via `adb shell pm grant ...` or a Shizuku-mediated grant). Without
-     * it, requestQuietModeEnabled throws SecurityException — there is no
-     * runtime permission dialog to fall back on, since this is a
-     * signature|privileged permission, not a dangerous one.
+     * Returns a message resource if Android needs credentials or rejects the request.
      */
-    fun setQuietMode(context: Context, workProfileHandle: UserHandle, quietModeEnabled: Boolean) {
-        if (ContextCompat.checkSelfPermission(
-                context, "android.permission.MODIFY_QUIET_MODE"
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            Toast.makeText(
-                context,
-                "Permission not granted yet — see setup instructions",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
+    @StringRes
+    fun setQuietMode(context: Context, workProfileHandle: UserHandle, quietModeEnabled: Boolean): Int? {
+        if (!hasQuietModePermission(context)) return R.string.work_profile_permission_required
 
-        val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
-
-        try {
-            val ok = userManager.requestQuietModeEnabled(quietModeEnabled, workProfileHandle)
-            if (!ok) {
-                Log.w(TAG, "requestQuietModeEnabled returned false")
+        val userManager = context.getSystemService(UserManager::class.java)
+        return try {
+            if (userManager.requestQuietModeEnabled(quietModeEnabled, workProfileHandle)) {
+                null
+            } else {
+                R.string.work_profile_unlock_required
             }
         } catch (e: SecurityException) {
-            Log.e(TAG, "Missing MODIFY_QUIET_MODE at call time", e)
-            Toast.makeText(context, "Permission denied by system", Toast.LENGTH_LONG).show()
+            Log.w(TAG, "Android denied the quiet mode request", e)
+            R.string.work_profile_toggle_failed
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "The work profile is no longer available", e)
+            R.string.work_profile_toggle_failed
         }
     }
-
 
     /**
      * Get the work profile's quiet mode state.
