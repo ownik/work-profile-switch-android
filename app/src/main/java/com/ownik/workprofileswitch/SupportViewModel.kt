@@ -216,7 +216,9 @@ internal class SupportViewModel(application: Application) : AndroidViewModel(app
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                     state = state.copy(purchasesReady = true)
                     val supportPurchases = purchases.filter { purchase ->
-                        purchase.products.any { id -> SupportTier.entries.any { it.productId == id } }
+                        purchase.productsList.any { product ->
+                            SupportTier.entries.any { it.productId == product.productId }
+                        }
                     }
                     unfinishedTokens.retainAll(supportPurchases.map { it.purchaseToken }.toSet())
                     pendingTokens.retainAll(supportPurchases.filter {
@@ -232,7 +234,9 @@ internal class SupportViewModel(application: Application) : AndroidViewModel(app
 
     private fun processPurchases(purchases: List<Purchase>) {
         purchases.filter { purchase ->
-            purchase.products.any { id -> SupportTier.entries.any { it.productId == id } }
+            purchase.productsList.any { product ->
+                SupportTier.entries.any { it.productId == product.productId }
+            }
         }.forEach { purchase ->
             if (purchase.purchaseToken in completedTokens) return@forEach
             when (purchase.purchaseState) {
