@@ -64,6 +64,12 @@ android {
 }
 
 dependencies {
+    constraints {
+        implementation(libs.androidx.fragment) {
+            because("Play Billing pulls in deprecated Fragment 1.1.0 via Play services")
+        }
+    }
+
     implementation(libs.play.billing)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
