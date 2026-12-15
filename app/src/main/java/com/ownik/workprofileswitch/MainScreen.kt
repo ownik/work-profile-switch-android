@@ -3,44 +3,54 @@ package com.ownik.workprofileswitch
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.ownik.workprofileswitch.ui.theme.WorkProfileSwitchTheme
 
-// PowerButton's fixed height, used to work out the offset that puts the
-// button itself dead center — the state texts below it don't factor in,
-// since their height can vary (localization, font scale) without moving
-// the button.
-private val PowerButtonHeight = 320.dp
+// Keep the switch centered above the footer when there's room. In short windows
+// the sections stack at their natural heights and scroll together.
+private object MainScreenArrangement : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        val (notice, button, labels, footer) = sizes
+        val footerTop = totalSize - footer
+        val centeredTop = (footerTop - button) / 2
+        val buttonTop = centeredTop.coerceAtMost(footerTop - labels - button).coerceAtLeast(notice)
+        outPositions[0] = 0
+        outPositions[1] = buttonTop
+        outPositions[2] = buttonTop + button
+        outPositions[3] = footerTop
+    }
+}
 
 @Composable
 fun MainScreen(
@@ -51,106 +61,82 @@ fun MainScreen(
     onShowPermissionDialog: () -> Unit,
     onSupportDeveloper: () -> Unit,
 ) {
-    Scaffold(
-        bottomBar = {
-            MainScreenBottomBar(onSupportDeveloper = onSupportDeveloper)
-        }
-    ) { innerPadding ->
+    Scaffold(contentWindowInsets = WindowInsets.safeDrawing) { innerPadding ->
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(
-                    horizontal = 20.dp,
-                    vertical = 20.dp
-                ),
+                .consumeWindowInsets(innerPadding),
         ) {
-            // Center the button, but move the controls up in short windows
-            // so their labels remain above the footer.
-            var controlsHeight by remember { mutableIntStateOf(0) }
-            val controlsHeightDp = with(LocalDensity.current) { controlsHeight.toDp() }
-            val centeredOffset = ((maxHeight - PowerButtonHeight) / 2).coerceAtLeast(0.dp)
-            val buttonTopOffset = minOf(
-                centeredOffset,
-                (maxHeight - controlsHeightDp).coerceAtLeast(0.dp),
-            )
-
-            // PowerButton stays fixed in place, independent of whether the
-            // permission card above is shown.
+            // Size the button against the safe viewport before scrolling removes the height limit.
+            val buttonHeight = (maxHeight * 0.42f).coerceIn(120.dp, 320.dp)
             Column(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = buttonTopOffset)
-                    .onSizeChanged { controlsHeight = it.height }
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = MainScreenArrangement,
             ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    if (!workProfileFound) {
+                        WorkProfileNotFound()
+                    } else if (!hasPermission) {
+                        PermissionCard(onHowToGrantClick = onShowPermissionDialog)
+                    }
+                }
+
                 PowerButton(
                     enabled = workProfileFound && hasPermission,
                     isOn = workProfileEnabled,
-                    onClick = {
-                        onToggleWorkProfile()
-                    },
+                    onClick = onToggleWorkProfile,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(PowerButtonHeight)
+                        .height(buttonHeight)
                 )
 
-                Spacer(modifier = Modifier.padding(vertical = 4.dp))
+                Column {
+                    Spacer(modifier = Modifier.padding(vertical = 4.dp))
 
-                // Current state
-                Text(
-                    text = if (workProfileEnabled) {
-                        stringResource(R.string.work_profile_enabled)
-                    } else {
-                        stringResource(R.string.work_profile_disabled)
-                    },
-                    style = MaterialTheme.typography.titleLarge,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                    color = if (workProfileEnabled) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    }
-                )
+                    // Current state
+                    Text(
+                        text = if (workProfileEnabled) {
+                            stringResource(R.string.work_profile_enabled)
+                        } else {
+                            stringResource(R.string.work_profile_disabled)
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                        color = if (workProfileEnabled) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        }
+                    )
 
-                Spacer(modifier = Modifier.padding(vertical = 2.dp))
+                    Spacer(modifier = Modifier.padding(vertical = 2.dp))
 
-                Text(
-                    text = if (workProfileEnabled) {
-                        stringResource(R.string.tap_to_disable)
-                    } else {
-                        stringResource(R.string.tap_to_enable)
-                    },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (workProfileEnabled) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                    },
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
+                    Text(
+                        text = if (workProfileEnabled) {
+                            stringResource(R.string.tap_to_disable)
+                        } else {
+                            stringResource(R.string.tap_to_enable)
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (workProfileEnabled) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                        },
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
 
-                )
+                    )
 
-                Spacer(modifier = Modifier.padding(vertical = 2.dp))
-            }
+                    Spacer(modifier = Modifier.padding(vertical = 2.dp))
+                }
 
-            // Overlaid on top; appearing/disappearing never shifts PowerButton.
-            if(!workProfileFound) {
-                WorkProfileNotFound(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                )
-            } else if (!hasPermission) {
-                PermissionCard(
-                    onHowToGrantClick = {
-                        onShowPermissionDialog()
-                    },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                )
+                MainScreenBottomBar(onSupportDeveloper = onSupportDeveloper)
             }
         }
     }
@@ -164,10 +150,7 @@ fun MainScreenBottomBar(onSupportDeveloper: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(
-                horizontal = 20.dp,
-                vertical = 20.dp
-            ),
+            .padding(top = 20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
 
     ) {
@@ -235,6 +218,7 @@ fun MainScreenBottomBar(onSupportDeveloper: () -> Unit) {
 }
 
 @Preview(showBackground = true)
+@Preview(name = "Landscape phone", widthDp = 640, heightDp = 360, showSystemUi = true)
 @Preview(name = "Short window", widthDp = 960, heightDp = 600, showBackground = true)
 @Composable
 fun MainScreenPreview() {
